@@ -26,7 +26,7 @@ interface Props {
 const { entries, key } = Astro.props;
 ---
 
-<BaseLayout title={`${key} 归档`} description={`${key} 的每日与每周交易复盘。`} noindex={isPreviewMode}>
+<BaseLayout title={`${key} 归档`} description={`${key} 的每日与每周交易复盘。`} noindex={isPreviewMode} theme="deep">
   <section class="page-intro shell month-intro">
     <a class="back-link" href="/archive/">← 返回完整归档</a>
     <span class="eyebrow">MONTHLY ARCHIVE</span>
@@ -35,14 +35,41 @@ const { entries, key } = Astro.props;
   </section>
   <section class="archive-section shell">
     <div class="archive-rows">
-      {entries.map((review) => (
-        <a href={reviewHref(review)}>
-          <time datetime={review.data.date}>{review.data.date}</time>
-          <span>{reviewTypeLabel(review.data.type)}</span>
-          <strong>{review.data.title}</strong>
-          <small>{judgmentLabel(review.data.judgment_status)}</small>
-        </a>
-      ))}
+      {entries.map((review) => {
+        const typeLabel = reviewTypeLabel(review.data.type);
+        const statusText = judgmentLabel(review.data.judgment_status);
+        const posterDate = review.data.week_id ?? review.data.date;
+        return (
+          <div class="archive-row-item">
+            <time datetime={review.data.date}>{review.data.date}</time>
+            <span class:list={["badge", review.data.type === "weekly" ? "badge-weekly" : "badge-category"]}>{typeLabel}</span>
+            <strong>
+              <a class="card-title-link" href={reviewHref(review)}>{review.data.title}</a>
+            </strong>
+            <div class="row-right">
+              <span class:list={["badge", `badge-${review.data.judgment_status}`]}>{statusText}</span>
+              {review.data.poster?.src && (
+                <button
+                  type="button"
+                  class="poster-trigger-btn"
+                  data-poster-trigger
+                  data-poster-src={review.data.poster.src}
+                  data-poster-alt={review.data.poster.alt}
+                  data-poster-title={review.data.title}
+                  data-poster-date={posterDate}
+                  data-poster-type={typeLabel}
+                  data-poster-status={statusText}
+                  data-poster-status-key={review.data.judgment_status}
+                  data-poster-summary={review.data.summary}
+                  data-poster-href={reviewHref(review)}
+                >
+                  海报 ↗
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })}
     </div>
   </section>
 </BaseLayout>

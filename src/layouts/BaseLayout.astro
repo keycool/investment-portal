@@ -1,4 +1,5 @@
 ---
+import PosterLightbox from "../components/PosterLightbox.astro";
 import "../styles/global.css";
 
 interface Props {
@@ -14,7 +15,7 @@ const {
   description = "持续记录市场事实、当前判断、判断边界与后续校准。",
   noindex = false,
   socialImage = "/og.png",
-  theme = "light",
+  theme = "deep",
 } = Astro.props;
 
 const pageTitle = title === "心猿意马的羊｜交易复盘" ? title : `${title}｜心猿意马的羊`;
@@ -60,12 +61,18 @@ const isCurrent = (href: string) => href === "/" ? currentPath === "/" : current
           <span class="brand-mark">羊</span>
           <span>
             <strong>心猿意马的羊</strong>
-            <small>交易复盘</small>
+            <small>交易复盘 · MARKET REVIEW</small>
           </span>
         </a>
-        <nav aria-label="主要导航">
-          {navItems.map((item) => <a href={item.href} aria-current={isCurrent(item.href) ? "page" : undefined}>{item.label}</a>)}
-        </nav>
+        <div class="header-nav-wrap">
+          <nav aria-label="主要导航">
+            {navItems.map((item) => <a href={item.href} aria-current={isCurrent(item.href) ? "page" : undefined}>{item.label}</a>)}
+          </nav>
+          <a class="header-search-btn" href="/archive/#search" aria-label="前往归档页搜索复盘">
+            <span class="header-search-kbd">⌘K</span>
+            <span>搜索复盘...</span>
+          </a>
+        </div>
       </div>
     </header>
     <main>
@@ -84,5 +91,20 @@ const isCurrent = (href: string) => href === "/" ? currentPath === "/" : current
         </div>
       </div>
     </footer>
+    <PosterLightbox />
+    <script>
+      document.addEventListener("keydown", (event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+          event.preventDefault();
+          const input = document.getElementById("archive-search") as HTMLInputElement | null;
+          if (input) {
+            input.focus();
+            input.select();
+          } else {
+            window.location.href = "/archive/#search";
+          }
+        }
+      });
+    </script>
   </body>
 </html>

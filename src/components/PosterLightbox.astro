@@ -1,0 +1,225 @@
+---
+---
+
+<div
+  class="poster-lightbox"
+  id="poster-lightbox"
+  role="dialog"
+  aria-modal="true"
+  aria-hidden="true"
+  aria-labelledby="lightbox-title"
+>
+  <div class="lightbox-dialog">
+    <div class="lightbox-topbar">
+      <div class="lightbox-top-left">
+        <span class="badge badge-category" id="lightbox-type">每日复盘</span>
+        <strong id="lightbox-title">今日复盘海报</strong>
+      </div>
+      <div class="lightbox-top-right">
+        <div class="zoom-group" aria-label="缩放控制">
+          <button type="button" class="zoom-btn" id="lightbox-zoom-out" aria-label="缩小">−</button>
+          <span class="zoom-val" id="lightbox-zoom-val">100%</span>
+          <button type="button" class="zoom-btn" id="lightbox-zoom-in" aria-label="放大">＋</button>
+        </div>
+        <button type="button" class="lightbox-close" id="lightbox-close" aria-label="关闭弹窗">✕ ESC</button>
+      </div>
+    </div>
+
+    <div class="lightbox-body">
+      <div class="lightbox-stage" id="lightbox-stage">
+        <div class="lightbox-img-wrap" id="lightbox-img-wrap">
+          <img id="lightbox-img" src="" alt="" />
+        </div>
+      </div>
+
+      <aside class="lightbox-panel">
+        <div>
+          <span class="eyebrow">POSTER VIEWER</span>
+          <h3 class="lightbox-meta-title" id="lightbox-meta-heading"></h3>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="badge badge-pending" id="lightbox-status">待验证</span>
+            <span class="verify-date" id="lightbox-date"></span>
+          </div>
+        </div>
+
+        <div class="lightbox-quote-card">
+          <span>配文摘录（分享可用）</span>
+          <p id="lightbox-summary"></p>
+          <div class="lightbox-quote-foot">
+            <button type="button" class="btn-subtle-ghost" id="lightbox-copy-summary">复制配文</button>
+          </div>
+        </div>
+
+        <a class="lightbox-btn-primary" id="lightbox-download" href="#" download>保存高清海报 ↓</a>
+
+        <div class="lightbox-btn-row">
+          <button type="button" class="lightbox-btn-sec" id="lightbox-copy-link">复制文章链接</button>
+          <a class="lightbox-btn-sec" id="lightbox-article-link" href="#">阅读正文 →</a>
+        </div>
+
+        <div class="lightbox-specs">
+          <div><span>视觉主题</span><strong>深色终端 Dark Terminal</strong></div>
+          <div><span>文章日期</span><strong id="lightbox-spec-date">—</strong></div>
+          <div><span>说明</span><strong>放大细节后可右键或点击下载</strong></div>
+        </div>
+
+        <div class="lightbox-kbd-hint">按 ESC 或点击背景遮罩关闭海报预览</div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<script>
+  (() => {
+    const lightboxEl = document.getElementById("poster-lightbox");
+    if (!(lightboxEl instanceof HTMLElement)) return;
+    const root: HTMLElement = lightboxEl;
+
+    const img = document.getElementById("lightbox-img") as HTMLImageElement | null;
+    const imgWrap = document.getElementById("lightbox-img-wrap");
+    const stage = document.getElementById("lightbox-stage");
+    const typeEl = document.getElementById("lightbox-type");
+    const titleEl = document.getElementById("lightbox-title");
+    const headingEl = document.getElementById("lightbox-meta-heading");
+    const statusEl = document.getElementById("lightbox-status");
+    const dateEl = document.getElementById("lightbox-date");
+    const specDateEl = document.getElementById("lightbox-spec-date");
+    const summaryEl = document.getElementById("lightbox-summary");
+    const downloadEl = document.getElementById("lightbox-download") as HTMLAnchorElement | null;
+    const articleLinkEl = document.getElementById("lightbox-article-link") as HTMLAnchorElement | null;
+    const zoomValEl = document.getElementById("lightbox-zoom-val");
+    const zoomOutBtn = document.getElementById("lightbox-zoom-out");
+    const zoomInBtn = document.getElementById("lightbox-zoom-in");
+    const closeBtn = document.getElementById("lightbox-close");
+    const copySummaryBtn = document.getElementById("lightbox-copy-summary");
+    const copyLinkBtn = document.getElementById("lightbox-copy-link");
+
+    const ZOOM_STEPS = [75, 100, 125, 150, 180];
+    let zoomIndex = 1;
+    let currentHref = "";
+    let lastFocused: HTMLElement | null = null;
+
+    const statusClassMap: Record<string, string> = {
+      pending: "badge-pending",
+      supported: "badge-supported",
+      partial: "badge-partial",
+      falsified: "badge-falsified",
+    };
+
+    function applyZoom() {
+      const pct = ZOOM_STEPS[zoomIndex] ?? 100;
+      if (zoomValEl) zoomValEl.textContent = `${pct}%`;
+      if (imgWrap) {
+        const px = Math.round((440 * pct) / 100);
+        imgWrap.style.width = pct > 100 ? `${px}px` : "100%";
+        imgWrap.style.maxWidth = `${px}px`;
+      }
+    }
+
+    function openLightbox(trigger: HTMLElement) {
+      const src = trigger.dataset.posterSrc || "";
+      if (!src || !img) return;
+
+      lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const title = trigger.dataset.posterTitle || "复盘海报";
+      const date = trigger.dataset.posterDate || "";
+      const typeLabel = trigger.dataset.posterType || "每日复盘";
+      const statusLabel = trigger.dataset.posterStatus || "待验证";
+      const statusKey = trigger.dataset.posterStatusKey || "pending";
+      const summary = trigger.dataset.posterSummary || "";
+      const href = trigger.dataset.posterHref || window.location.pathname;
+      const alt = trigger.dataset.posterAlt || `${title}海报`;
+
+      currentHref = new URL(href, window.location.origin).toString();
+      img.src = src;
+      img.alt = alt;
+
+      if (typeEl) typeEl.textContent = typeLabel;
+      if (titleEl) titleEl.textContent = `${typeLabel}海报 · ${date}`;
+      if (headingEl) headingEl.textContent = title;
+      if (dateEl) dateEl.textContent = date;
+      if (specDateEl) specDateEl.textContent = date || "—";
+      if (summaryEl) summaryEl.textContent = summary || "点击上方阅读正文查看完整复盘事实与判断边界。";
+      if (statusEl) {
+        statusEl.textContent = statusLabel;
+        statusEl.className = `badge ${statusClassMap[statusKey] || "badge-pending"}`;
+      }
+      if (downloadEl) {
+        downloadEl.href = src;
+        const ext = src.split(".").pop()?.split("?")[0] || "png";
+        downloadEl.download = `fupan-${date || "poster"}.${ext}`;
+      }
+      if (articleLinkEl) {
+        articleLinkEl.href = href;
+      }
+
+      zoomIndex = 1;
+      applyZoom();
+      if (stage) stage.scrollTop = 0;
+
+      root.classList.add("is-open");
+      root.setAttribute("aria-hidden", "false");
+      document.body.style.overflow = "hidden";
+      closeBtn?.focus();
+    }
+
+    function closeLightbox() {
+      if (!root.classList.contains("is-open")) return;
+      root.classList.remove("is-open");
+      root.setAttribute("aria-hidden", "true");
+      document.body.style.overflow = "";
+      if (lastFocused) lastFocused.focus();
+    }
+
+    document.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-poster-trigger]") : null;
+      if (target) {
+        event.preventDefault();
+        openLightbox(target);
+        return;
+      }
+      if (event.target === root) {
+        closeLightbox();
+      }
+    });
+
+    closeBtn?.addEventListener("click", closeLightbox);
+    zoomOutBtn?.addEventListener("click", () => {
+      if (zoomIndex > 0) {
+        zoomIndex -= 1;
+        applyZoom();
+      }
+    });
+    zoomInBtn?.addEventListener("click", () => {
+      if (zoomIndex < ZOOM_STEPS.length - 1) {
+        zoomIndex += 1;
+        applyZoom();
+      }
+    });
+
+    copySummaryBtn?.addEventListener("click", async () => {
+      const text = summaryEl?.textContent?.trim();
+      if (!text || !navigator.clipboard) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        const orig = copySummaryBtn.textContent;
+        copySummaryBtn.textContent = "已复制 ✓";
+        setTimeout(() => { copySummaryBtn.textContent = orig || "复制配文"; }, 1600);
+      } catch {}
+    });
+
+    copyLinkBtn?.addEventListener("click", async () => {
+      if (!currentHref || !navigator.clipboard) return;
+      try {
+        await navigator.clipboard.writeText(currentHref);
+        const orig = copyLinkBtn.textContent;
+        copyLinkBtn.textContent = "链接已复制 ✓";
+        setTimeout(() => { copyLinkBtn.textContent = orig || "复制文章链接"; }, 1600);
+      } catch {}
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeLightbox();
+    });
+  })();
+</script>

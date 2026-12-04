@@ -1,7 +1,7 @@
 ---
 import { getCollection } from "astro:content";
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { byNewest, isPreviewMode, isVisible, reviewHref } from "../lib/content";
+import { byNewest, formatDate, isPreviewMode, isVisible, judgmentLabel, reviewHref } from "../lib/content";
 import { researchTools } from "../data/researchTools";
 
 const reviews = (await getCollection("reviews"))
@@ -11,23 +11,26 @@ const reviews = (await getCollection("reviews"))
 const latestWeekly = reviews.find((review) => review.data.type === "weekly");
 const latestDailies = reviews.filter((review) => review.data.type === "daily");
 const latestDaily = latestDailies[0];
-const stripDailies = latestDaily ? latestDailies.filter((r) => r.id !== latestDaily.id).slice(0, 3) : latestDailies.slice(0, 3);
+const stripDailies = latestDaily ? latestDailies.filter((r) => r.id !== latestDaily.id).slice(0, 4) : latestDailies.slice(0, 4);
 
 const weeklyLabel = latestWeekly?.data.week_id
   ? `${latestWeekly.data.week_id.split("-W")[0]} 第 ${parseInt(latestWeekly.data.week_id.split("-W")[1], 10)} 周 · 截至 ${latestWeekly.data.date.slice(5)}`
   : null;
 
 const dayLabel = (date: string) => date.slice(5).replace("-", "/");
+const statusBadgeClass = (status: string) => `badge badge-${status}`;
 ---
 
 <BaseLayout noindex={isPreviewMode} theme="deep">
-  <section class="hero shell">
-    <div class="hero-kicker">MARKET REVIEW · OBSERVE / JUDGE / CALIBRATE</div>
-    <h1>把每天的判断，<br /><em>留给时间检验。</em></h1>
-    <p class="hero-lead">
-      复盘是交易者的日课，它不只是为了交易做准备。它就是一份工作、一份记录。
-    </p>
-  </section>
+  <div class="hero-band">
+    <section class="hero shell">
+      <div class="hero-kicker">MARKET REVIEW · OBSERVE / JUDGE / CALIBRATE</div>
+      <h1>把每天的判断，<br /><em>留给时间检验。</em></h1>
+      <p class="hero-lead">
+        复盘是交易者的日课，它不只是为了交易做准备。它就是一份工作、一份记录。
+      </p>
+    </section>
+  </div>
 
   <div class="shell">
     {latestDaily && (
@@ -37,10 +40,30 @@ const dayLabel = (date: string) => date.slice(5).replace("-", "/");
           <span>{latestDaily.data.date}</span>
           <a class="more" href="/daily/">全部每日复盘 →</a>
         </div>
-        <a class="headline-card" href={reviewHref(latestDaily)}>
+        <article class="headline-card">
           <div class="headline-cover">
             {latestDaily.data.poster?.src ? (
-              <img src={latestDaily.data.poster.src} alt={latestDaily.data.poster.alt} loading="lazy" />
+              <button
+                type="button"
+                class="headline-cover-btn"
+                data-poster-trigger
+                data-poster-src={latestDaily.data.poster.src}
+                data-poster-alt={latestDaily.data.poster.alt}
+                data-poster-title={latestDaily.data.title}
+                data-poster-date={latestDaily.data.date}
+                data-poster-type="每日复盘"
+                data-poster-status={judgmentLabel(latestDaily.data.judgment_status)}
+                data-poster-status-key={latestDaily.data.judgment_status}
+                data-poster-summary={latestDaily.data.summary}
+                data-poster-href={reviewHref(latestDaily)}
+                aria-label={`查看 ${latestDaily.data.date} 每日复盘海报大图`}
+              >
+                <img src={latestDaily.data.poster.src} alt={latestDaily.data.poster.alt} loading="lazy" />
+                <span class="cover-zoom-hint">
+                  <span>今日复盘海报</span>
+                  <span>点击放大 ↗</span>
+                </span>
+              </button>
             ) : (
               <div class="cover-fallback" role="img" aria-label={`${latestDaily.data.title}的排版封面`}>
                 <span class="cover-type">每日复盘</span>
@@ -52,15 +75,69 @@ const dayLabel = (date: string) => date.slice(5).replace("-", "/");
           </div>
           <div class="headline-body">
             <div class="headline-meta">
-              <span>每日复盘</span>
-              <span>{latestDaily.data.date.slice(5).replace("-", "/")}</span>
-              <span class="tag">最新</span>
+              <span class="badge badge-category">每日复盘</span>
+              <time datetime={latestDaily.data.date}>{formatDate(latestDaily.data.date)}</time>
+              <span class={statusBadgeClass(latestDaily.data.judgment_status)}>
+                {judgmentLabel(latestDaily.data.judgment_status)}
+              </span>
+              <span class="badge badge-latest">最新</span>
             </div>
-            <h3>{latestDaily.data.title}</h3>
+            <h3>
+              <a class="card-title-link" href={reviewHref(latestDaily)}>{latestDaily.data.title}</a>
+            </h3>
             <p>{latestDaily.data.summary}</p>
-            <span class="read-more">阅读全文 →</span>
+            {latestDaily.data.headline_stats && latestDaily.data.headline_stats.length > 0 ? (
+              <div class="stat-row">
+                {latestDaily.data.headline_stats.map((stat) => (
+                  <div class:list={["stat", { up: stat.accent }]}>
+                    <b>{stat.value}</b>
+                    <i>{stat.label}</i>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div class="stat-row">
+                <div class="stat">
+                  <b>{latestDaily.data.date.slice(5)}</b>
+                  <i>复盘日期</i>
+                </div>
+                <div class="stat">
+                  <b>{latestDaily.data.data_as_of.slice(5)}</b>
+                  <i>数据截止</i>
+                </div>
+                <div class="stat">
+                  <b>{judgmentLabel(latestDaily.data.judgment_status)}</b>
+                  <i>当前核验状态</i>
+                </div>
+                <div class="stat up">
+                  <b>{latestDaily.data.sources.length} 项</b>
+                  <i>已核对信源</i>
+                </div>
+              </div>
+            )}
+            <div class="headline-actions">
+              <span class="read-more">阅读全文 →</span>
+              {latestDaily.data.poster?.src && (
+                <button
+                  type="button"
+                  class="poster-trigger-btn"
+                  data-poster-trigger
+                  data-poster-src={latestDaily.data.poster.src}
+                  data-poster-alt={latestDaily.data.poster.alt}
+                  data-poster-title={latestDaily.data.title}
+                  data-poster-date={latestDaily.data.date}
+                  data-poster-type="每日复盘"
+                  data-poster-status={judgmentLabel(latestDaily.data.judgment_status)}
+                  data-poster-status-key={latestDaily.data.judgment_status}
+                  data-poster-summary={latestDaily.data.summary}
+                  data-poster-href={reviewHref(latestDaily)}
+                >
+                  查看今日复盘海报 ↗
+                </button>
+              )}
+            </div>
           </div>
-        </a>
+        </article>
       </>
     )}
 
@@ -71,10 +148,30 @@ const dayLabel = (date: string) => date.slice(5).replace("-", "/");
           {weeklyLabel && <span>{weeklyLabel}</span>}
           <a class="more" href="/weekly/">全部周报 →</a>
         </div>
-        <a class="headline-card" href={reviewHref(latestWeekly)}>
+        <article class="headline-card">
           <div class="headline-cover">
             {latestWeekly.data.poster?.src ? (
-              <img src={latestWeekly.data.poster.src} alt={latestWeekly.data.poster.alt} loading="lazy" />
+              <button
+                type="button"
+                class="headline-cover-btn"
+                data-poster-trigger
+                data-poster-src={latestWeekly.data.poster.src}
+                data-poster-alt={latestWeekly.data.poster.alt}
+                data-poster-title={latestWeekly.data.title}
+                data-poster-date={latestWeekly.data.week_id ?? latestWeekly.data.date}
+                data-poster-type="每周复盘"
+                data-poster-status={judgmentLabel(latestWeekly.data.judgment_status)}
+                data-poster-status-key={latestWeekly.data.judgment_status}
+                data-poster-summary={latestWeekly.data.summary}
+                data-poster-href={reviewHref(latestWeekly)}
+                aria-label={`查看 ${latestWeekly.data.week_id ?? latestWeekly.data.date} 每周复盘海报大图`}
+              >
+                <img src={latestWeekly.data.poster.src} alt={latestWeekly.data.poster.alt} loading="lazy" />
+                <span class="cover-zoom-hint">
+                  <span>本周复盘海报</span>
+                  <span>点击放大 ↗</span>
+                </span>
+              </button>
             ) : (
               <div class="cover-fallback cover-weekly" role="img" aria-label={`${latestWeekly.data.title}的排版封面`}>
                 <span class="cover-type">每周复盘</span>
@@ -86,10 +183,15 @@ const dayLabel = (date: string) => date.slice(5).replace("-", "/");
           </div>
           <div class="headline-body">
             <div class="headline-meta">
-              <span>每周复盘</span>
+              <span class="badge badge-weekly">每周复盘</span>
               {latestWeekly.data.week_id && <span>{latestWeekly.data.week_id}</span>}
+              <span class={statusBadgeClass(latestWeekly.data.judgment_status)}>
+                {judgmentLabel(latestWeekly.data.judgment_status)}
+              </span>
             </div>
-            <h3>{latestWeekly.data.title}</h3>
+            <h3>
+              <a class="card-title-link" href={reviewHref(latestWeekly)}>{latestWeekly.data.title}</a>
+            </h3>
             <p>{latestWeekly.data.summary}</p>
             {latestWeekly.data.headline_stats && latestWeekly.data.headline_stats.length > 0 && (
               <div class="stat-row">
@@ -101,9 +203,29 @@ const dayLabel = (date: string) => date.slice(5).replace("-", "/");
                 ))}
               </div>
             )}
-            <span class="read-more">阅读周报全文 →</span>
+            <div class="headline-actions">
+              <span class="read-more">阅读周报全文 →</span>
+              {latestWeekly.data.poster?.src && (
+                <button
+                  type="button"
+                  class="poster-trigger-btn"
+                  data-poster-trigger
+                  data-poster-src={latestWeekly.data.poster.src}
+                  data-poster-alt={latestWeekly.data.poster.alt}
+                  data-poster-title={latestWeekly.data.title}
+                  data-poster-date={latestWeekly.data.week_id ?? latestWeekly.data.date}
+                  data-poster-type="每周复盘"
+                  data-poster-status={judgmentLabel(latestWeekly.data.judgment_status)}
+                  data-poster-status-key={latestWeekly.data.judgment_status}
+                  data-poster-summary={latestWeekly.data.summary}
+                  data-poster-href={reviewHref(latestWeekly)}
+                >
+                  查看周报海报 ↗
+                </button>
+              )}
+            </div>
           </div>
-        </a>
+        </article>
       </>
     )}
 
@@ -127,17 +249,42 @@ const dayLabel = (date: string) => date.slice(5).replace("-", "/");
     {stripDailies.length > 0 && (
       <>
         <div class="group-label">
-          <h2>每日复盘</h2>
+          <h2>近期复盘</h2>
           <span>RECENT DAILY</span>
           <a class="more" href="/daily/">全部每日复盘 →</a>
         </div>
         <div class="daily-strip">
           {stripDailies.map((review) => (
-            <a class="row" href={reviewHref(review)}>
+            <div class="row">
               <time datetime={review.data.date}>{dayLabel(review.data.date)}</time>
-              <h3>{review.data.title}</h3>
-              <span class="go">阅读 →</span>
-            </a>
+              <h3>
+                <a class="card-title-link" href={reviewHref(review)}>{review.data.title}</a>
+              </h3>
+              <div class="daily-strip-actions">
+                <span class={statusBadgeClass(review.data.judgment_status)}>
+                  {judgmentLabel(review.data.judgment_status)}
+                </span>
+                {review.data.poster?.src && (
+                  <button
+                    type="button"
+                    class="poster-trigger-btn"
+                    data-poster-trigger
+                    data-poster-src={review.data.poster.src}
+                    data-poster-alt={review.data.poster.alt}
+                    data-poster-title={review.data.title}
+                    data-poster-date={review.data.date}
+                    data-poster-type="每日复盘"
+                    data-poster-status={judgmentLabel(review.data.judgment_status)}
+                    data-poster-status-key={review.data.judgment_status}
+                    data-poster-summary={review.data.summary}
+                    data-poster-href={reviewHref(review)}
+                  >
+                    海报 ↗
+                  </button>
+                )}
+                <span class="go">阅读 →</span>
+              </div>
+            </div>
           ))}
         </div>
       </>

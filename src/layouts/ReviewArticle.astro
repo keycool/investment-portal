@@ -1,5 +1,6 @@
 ---
 import { Image } from "astro:assets";
+import type { MarkdownHeading } from "astro";
 import type { CollectionEntry } from "astro:content";
 import BaseLayout from "./BaseLayout.astro";
 import { formatDate, isPreviewMode, judgmentLabel, reviewHref, reviewTypeLabel } from "../lib/content";
@@ -9,106 +10,257 @@ interface Props {
   review: CollectionEntry<"reviews">;
   previous?: CollectionEntry<"reviews">;
   next?: CollectionEntry<"reviews">;
+  headings?: MarkdownHeading[];
 }
 
-const { review, previous, next } = Astro.props;
+const { review, previous, next, headings = [] } = Astro.props;
 const { data } = review;
-// 复盘用的是 `poster` 字段、不是 `cover`，所以这里恒为「没有专属分享图」。
-// 2026-09-23 之前传的是 `false` —— BaseLayout 会因此**完全不输出 og:image**，
-// 分享单篇复盘到微信/雪球时卡片无图。现改为传 `undefined`，回落到 BaseLayout 的
-// 站点默认分享图 `/og.png`（构建后步骤 scripts/optimize-dist-images.mjs 会把它
-// 转成 og.jpg 并回写引用）。等日后做了横版专属分享图（1200×630）再替换此处。
 const socialImage = data.cover ? data.cover.image.src : undefined;
+const h2Headings = headings.filter((h) => h.depth === 2);
+const posterDate = data.week_id ?? data.date;
+const typeLabel = reviewTypeLabel(data.type);
+const statusText = judgmentLabel(data.judgment_status);
 ---
 
-<BaseLayout title={data.title} description={data.summary} noindex={isPreviewMode || data.status !== "public"} socialImage={socialImage}>
-  <article class="article-shell">
-    <header class="article-header">
-      <a class="back-link" href={`/${data.type}/`}>← 返回{reviewTypeLabel(data.type)}</a>
+<BaseLayout title={data.title} description={data.summary} noindex={isPreviewMode || data.status !== "public"} socialImage={socialImage} theme="deep">
+  <div class="shell article-layout">
+    <article class="article-main">
+      <a class="back-link" href={`/${data.type}/`}>← 返回{typeLabel}</a>
       <div class="article-meta">
-        <span>{reviewTypeLabel(data.type)}</span>
+        <span class:list={["badge", data.type === "weekly" ? "badge-weekly" : "badge-category"]}>{typeLabel}</span>
+        <span class:list={["badge", `badge-${data.judgment_status}`]}>{statusText}</span>
         <time datetime={data.date}>{formatDate(data.date)}</time>
         <span>数据截至 {formatDate(data.data_as_of)}</span>
-        <span>{judgmentLabel(data.judgment_status)}</span>
         {data.status !== "public" && <span class="status-badge">{data.status}</span>}
       </div>
+
       <h1>{data.title}</h1>
-      {/* 2026-11-26：详情页取消顶部 article-summary，直接以标题 → 海报开场；summary 仅用于 meta description 与列表页卡片。 */}
+
       {data.poster?.src && (
-        <figure class="article-poster">
-          <img src={data.poster.src} alt={data.poster.alt} loading="lazy" />
+        <div class="mobile-poster-bar">
+          <div class="mobile-poster-thumb">
+            <img src={data.poster.src} alt={data.poster.alt} loading="lazy" />
+          </div>
+          <div class="mobile-poster-info">
+            <strong>{data.type === "weekly" ? "本周复盘海报" : "今日复盘海报"}</strong>
+            <span>高清分享长图 · 不遮挡正文阅读</span>
+          </div>
+          <button
+            type="button"
+            class="poster-trigger-btn"
+            data-poster-trigger
+            data-poster-src={data.poster.src}
+            data-poster-alt={data.poster.alt}
+            data-poster-title={data.title}
+            data-poster-date={posterDate}
+            data-poster-type={typeLabel}
+            data-poster-status={statusText}
+            data-poster-status-key={data.judgment_status}
+            data-poster-summary={data.summary}
+            data-poster-href={reviewHref(review)}
+          >
+            查看 ↗
+          </button>
+        </div>
+      )}
+
+      {h2Headings.length > 0 && (
+        <nav class="article-anchors" aria-label="章节快速跳转">
+          {h2Headings.map((h, i) => (
+            <a href={`#${h.slug}`} class:list={[{ "is-active": i === 0 }]} data-anchor-link={h.slug}>
+              {h.text}
+            </a>
+          ))}
+        </nav>
+      )}
+
+      {data.headline_stats && data.headline_stats.length > 0 && (
+        <div class="stat-row article-kpi-strip">
+          {data.headline_stats.map((stat) => (
+            <div class:list={["stat", { up: stat.accent }]}>
+              <b>{stat.value}</b>
+              <i>{stat.label}</i>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {data.cover && (
+        <figure class="article-cover">
+          <Image
+            src={data.cover.image}
+            alt={data.cover.alt}
+            width={1200}
+            height={800}
+            style={`object-position:${data.cover.position}`}
+          />
+          {(data.cover.credit || data.cover.source) && (
+            <figcaption>
+              {data.cover.credit && <span>{data.cover.credit}</span>}
+              {data.cover.source && <a href={data.cover.source} target="_blank" rel="noreferrer">查看来源</a>}
+            </figcaption>
+          )}
         </figure>
       )}
-      <div class="article-contract">
-        <span>事实</span><span>判断</span><span>边界</span><span>感悟</span>
+
+      <div class="prose">
+        <slot />
       </div>
-      {
-        data.cover && (
-          <figure class="article-cover">
-            <Image
-              src={data.cover.image}
-              alt={data.cover.alt}
-              width={1200}
-              height={800}
-              style={`object-position:${data.cover.position}`}
-            />
-            {(data.cover.credit || data.cover.source) && (
-              <figcaption>
-                {data.cover.credit && <span>{data.cover.credit}</span>}
-                {data.cover.source && <a href={data.cover.source} target="_blank" rel="noreferrer">查看来源</a>}
-              </figcaption>
-            )}
-          </figure>
-        )
-      }
-    </header>
 
-    <div class="prose">
-      <slot />
-    </div>
+      {/*
+        「数据与来源」「校准记录」两块按用户 2026-09-22 决定保留在 MDX 数据中，不在正文中展开展示。
+      */}
 
-    {/*
-      「数据与来源」「校准记录」两块按用户 2026-09-22 决定**不再在页面上展示**。
-      注意：这里只撤掉渲染，**没有删 frontmatter 数据**——
-      ① `content.config.ts` 的 `sources` 是 `min(1)` 必填，删数据会直接构建失败；
-      ② `publishing-workflow.md` §6.1 要求飞书母稿来源署名带 revision，属站内可追溯信息。
-      数据仍完整保留在 `src/content/reviews/*.mdx`，要恢复展示把下面两段 JSX 放回即可。
-    */}
+      <section class="article-support about" aria-labelledby="about-heading">
+        <div class="support-heading">
+          <span class="eyebrow">ABOUT</span>
+          <h2 id="about-heading">关于我</h2>
+        </div>
+        <p class="about-text">「心猿意马的羊｜交易复盘」——持续记录市场、公开判断边界并回看错误的交易学习者。记录市场，校准判断，与交易爱好者平视交流。更完整的归档见 <a href="/about/">关于页</a>。</p>
+      </section>
 
-    <section class="article-support about" aria-labelledby="about-heading">
-      <div class="support-heading">
-        <span class="eyebrow">ABOUT</span>
-        <h2 id="about-heading">关于我</h2>
-      </div>
-      <p class="about-text">「心猿意马的羊｜交易复盘」——持续记录市场、公开判断边界并回看错误的交易学习者。记录市场，校准判断，与交易爱好者平视交流。更完整的归档见 <a href="/about/">关于页</a>。</p>
-    </section>
+      <section class="article-support tools" aria-labelledby="tools-heading">
+        <div class="support-heading">
+          <span class="eyebrow">RESEARCH TOOLS</span>
+          <h2 id="tools-heading">研究工具</h2>
+        </div>
+        <p class="tools-note">复盘之外的三项独立研究入口。它们提供观察证据，不自动生成本站判断，也不构成买卖建议。</p>
+        <ol class="tools-list">
+          {researchTools.map((tool, i) => (
+            <li>
+              <span class="tool-index">{String(i + 1).padStart(2, "0")}</span>
+              <div>
+                <a href={tool.url} target="_blank" rel="noopener noreferrer">{tool.name} ↗</a>
+                <p>{tool.description}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
 
-    <section class="article-support tools" aria-labelledby="tools-heading">
-      <div class="support-heading">
+      <aside class="disclaimer" id="disclaimer">
+        本站内容仅为个人市场复盘、投资交易学习和研究记录，不构成投资建议、收益承诺、代客理财或具体买卖指令。市场有风险，任何决策都应基于独立判断并由决策者自行承担结果。详见 <a href="/#disclaimer">免责声明</a>。
+      </aside>
+
+      <nav class="article-nav" aria-label="文章前后篇">
+        {previous ? <a href={reviewHref(previous)}><span>← 上一篇</span><strong>{previous.data.title}</strong></a> : <span />}
+        {next ? <a class="next" href={reviewHref(next)}><span>下一篇 →</span><strong>{next.data.title}</strong></a> : <span />}
+      </nav>
+    </article>
+
+    <aside class="article-sidebar" aria-label="文章导航与海报预览">
+      <section class="sidebar-card">
+        <span class="eyebrow">REVIEW STATUS</span>
+        <h2 class="sidebar-card-title">核验与边界追踪</h2>
+        <div class="verify-meta-row">
+          <span class:list={["badge", `badge-${data.judgment_status}`]}>{statusText}</span>
+          <span class="verify-date">截至 {formatDate(data.data_as_of)}</span>
+        </div>
+        <p class="verify-note">
+          原文判断发布后保留；后续事实变化仅通过追加校准记录验证，不修改历史观点。
+        </p>
+      </section>
+
+      {data.poster?.src && (
+        <section class="sidebar-card poster-drawer-card">
+          <span class="eyebrow">REVIEW POSTER</span>
+          <h2 class="sidebar-card-title">{data.type === "weekly" ? "本周复盘海报" : "今日复盘海报"}</h2>
+          <button
+            type="button"
+            class="poster-preview-btn"
+            data-poster-trigger
+            data-poster-src={data.poster.src}
+            data-poster-alt={data.poster.alt}
+            data-poster-title={data.title}
+            data-poster-date={posterDate}
+            data-poster-type={typeLabel}
+            data-poster-status={statusText}
+            data-poster-status-key={data.judgment_status}
+            data-poster-summary={data.summary}
+            data-poster-href={reviewHref(review)}
+            aria-label="放大预览完整复盘海报"
+          >
+            <img src={data.poster.src} alt={data.poster.alt} loading="lazy" />
+            <span class="poster-preview-fade">点击预览完整海报 ↗</span>
+          </button>
+          <div class="poster-card-actions">
+            <button
+              type="button"
+              class="btn-coral-tint"
+              data-poster-trigger
+              data-poster-src={data.poster.src}
+              data-poster-alt={data.poster.alt}
+              data-poster-title={data.title}
+              data-poster-date={posterDate}
+              data-poster-type={typeLabel}
+              data-poster-status={statusText}
+              data-poster-status-key={data.judgment_status}
+              data-poster-summary={data.summary}
+              data-poster-href={reviewHref(review)}
+            >
+              展开大图 ↗
+            </button>
+            <a class="btn-subtle-ghost" href={data.poster.src} download>保存海报 ↓</a>
+          </div>
+        </section>
+      )}
+
+      {h2Headings.length > 0 && (
+        <nav class="sidebar-card toc-card" aria-label="本文目录">
+          <span class="eyebrow">ON THIS PAGE</span>
+          <h2 class="sidebar-card-title">本文目录</h2>
+          <ol class="toc-list">
+            {h2Headings.map((h, i) => (
+              <li>
+                <a href={`#${h.slug}`} class:list={["toc-link", { "is-active": i === 0 }]} data-toc-link={h.slug}>
+                  {h.text}
+                </a>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
+
+      <section class="sidebar-card sidebar-tools-card">
         <span class="eyebrow">RESEARCH TOOLS</span>
-        <h2 id="tools-heading">研究工具</h2>
-      </div>
-      <p class="tools-note">复盘之外的三项独立研究入口。它们提供观察证据，不自动生成本站判断，也不构成买卖建议。</p>
-      <ol class="tools-list">
-        {researchTools.map((tool, i) => (
-          <li>
-            <span class="tool-index">{String(i + 1).padStart(2, "0")}</span>
-            <div>
-              <a href={tool.url} target="_blank" rel="noreferrer">{tool.name} ↗</a>
-              <p>{tool.description}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-    </section>
-
-    <aside class="disclaimer" id="disclaimer">
-      本站内容仅为个人市场复盘、投资交易学习和研究记录，不构成投资建议、收益承诺、代客理财或具体买卖指令。市场有风险，任何决策都应基于独立判断并由决策者自行承担结果。详见 <a href="/#disclaimer">免责声明</a>。
+        <h2 class="sidebar-card-title">策略入口</h2>
+        <div class="sidebar-tools-list">
+          {researchTools.map((tool) => (
+            <a class="sidebar-tool-item" href={tool.url} target="_blank" rel="noopener noreferrer">
+              <strong>{tool.name} ↗</strong>
+              <span>{tool.subtitle}</span>
+            </a>
+          ))}
+        </div>
+      </section>
     </aside>
+  </div>
 
-    <nav class="article-nav" aria-label="文章前后篇">
-      {previous ? <a href={reviewHref(previous)}><span>上一篇</span><strong>{previous.data.title}</strong></a> : <span />}
-      {next ? <a class="next" href={reviewHref(next)}><span>下一篇</span><strong>{next.data.title}</strong></a> : <span />}
-    </nav>
-  </article>
+  <script>
+    (() => {
+      const tocLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>("[data-toc-link]"));
+      const anchorLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>("[data-anchor-link]"));
+      const headings = Array.from(document.querySelectorAll<HTMLElement>(".prose h2[id]"));
+      if (headings.length === 0) return;
+
+      const setActive = (slug: string) => {
+        for (const el of tocLinks) {
+          el.classList.toggle("is-active", el.dataset.tocLink === slug);
+        }
+        for (const el of anchorLinks) {
+          el.classList.toggle("is-active", el.dataset.anchorLink === slug);
+        }
+      };
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const visible = entries.find((e) => e.isIntersecting);
+          if (visible?.target.id) setActive(visible.target.id);
+        },
+        { rootMargin: "-90px 0px -68% 0px", threshold: 0.01 },
+      );
+
+      for (const h of headings) observer.observe(h);
+    })();
+  </script>
 </BaseLayout>

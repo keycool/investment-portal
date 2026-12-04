@@ -1,56 +1,402 @@
 ---
 import { getCollection } from "astro:content";
-import PageIntro from "../../components/PageIntro.astro";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import { byNewest, formatDate, isPreviewMode, isVisible, judgmentLabel, reviewHref, reviewTypeLabel } from "../../lib/content";
+import { researchTools } from "../../data/researchTools";
 
 const reviews = (await getCollection("reviews")).filter((entry) => isVisible(entry.data.status)).sort(byNewest);
-const featured = reviews.filter((entry) => entry.data.featured).slice(0, 4);
+
+const totalCount = reviews.length;
+const dailyCount = reviews.filter((r) => r.data.type === "daily").length;
+const weeklyCount = reviews.filter((r) => r.data.type === "weekly").length;
+const posterReviews = reviews.filter((r) => Boolean(r.data.poster?.src));
+
+const statusKeys = [
+  { key: "supported", label: "已支持", color: "var(--down)" },
+  { key: "partial", label: "部分支持", color: "var(--cyan)" },
+  { key: "pending", label: "待验证", color: "var(--amber)" },
+  { key: "falsified", label: "已否定", color: "var(--risk)" },
+] as const;
+
+const statusStats = statusKeys.map((item) => {
+  const count = reviews.filter((r) => r.data.judgment_status === item.key).length;
+  const pct = totalCount > 0 ? Math.round((count / totalCount) * 100) : 0;
+  return { ...item, count, pct };
+});
+
 const months = reviews.reduce<Record<string, typeof reviews>>((groups, review) => {
   const month = review.data.date.slice(0, 7);
   groups[month] ??= [];
   groups[month].push(review);
   return groups;
 }, {});
+
+const formatMonthTitle = (ym: string) => {
+  const [y, m] = ym.split("-");
+  return `${y} 年 ${parseInt(m, 10)} 月`;
+};
+
+const searchBlob = (r: (typeof reviews)[number]) =>
+  [r.data.title, r.data.summary, r.data.date, r.data.week_id ?? "", reviewTypeLabel(r.data.type), judgmentLabel(r.data.judgment_status)]
+    .join(" ")
+    .toLowerCase();
 ---
 
-<BaseLayout title="历史归档" description="按日期回看原判断、验证边界和后续校准。" noindex={isPreviewMode}>
-  <PageIntro eyebrow="ARCHIVE" title="历史归档" description="归档不是文章仓库，而是可以回看当时判断、观察条件和后续校准的长期记录。" />
-
-  <section class="archive-section shell">
-    <div class="archive-heading"><span class="eyebrow">FEATURED</span><h2>精选复盘</h2></div>
-    {featured.length > 0 ? (
-      <div class="archive-featured">
-        {featured.map((review) => (
-          <a href={reviewHref(review)}>
-            <span>{reviewTypeLabel(review.data.type)} · {formatDate(review.data.date)}</span>
-            <strong>{review.data.title}</strong>
-            <small>{judgmentLabel(review.data.judgment_status)}</small>
-          </a>
-        ))}
-      </div>
-    ) : <div class="empty-state"><strong>尚无公开精选</strong><p>精选依据判断链和校准价值，不依据“猜对”。</p></div>}
+<BaseLayout title="历史归档" description="按日期、类型与核验状态检索历史判断，回看当时观点与观察条件。" noindex={isPreviewMode} theme="deep">
+  <section class="shell archive-hero">
+    <div>
+      <span class="eyebrow">ARCHIVE & SEARCH</span>
+      <h1>复盘归档与检索</h1>
+      <p>按时间、复盘类型与核验状态快速回溯历史判断，让每一次记录可查、可验。</p>
+    </div>
+    <div class="archive-counts">
+      <span class="archive-count-pill">共 {totalCount} 篇</span>
+      <span class="archive-count-pill">{dailyCount} 篇日报</span>
+      <span class="archive-count-pill">{weeklyCount} 篇周报</span>
+    </div>
   </section>
 
-  <section class="archive-section shell">
-    <div class="archive-heading"><span class="eyebrow">BY DATE</span><h2>按月浏览</h2></div>
-    {Object.keys(months).length > 0 ? Object.entries(months).map(([month, entries]) => (
-      <div class="archive-month" id={month}>
-        <div class="month-label">
-          <h3>{month}</h3>
-          <a href={`/archive/${month.replace("-", "/")}/`}>单独查看</a>
-        </div>
-        <div class="archive-rows">
-          {entries.map((review) => (
-            <a href={reviewHref(review)}>
-              <time datetime={review.data.date}>{review.data.date.slice(5)}</time>
-              <span>{reviewTypeLabel(review.data.type)}</span>
-              <strong>{review.data.title}</strong>
-              <small>{judgmentLabel(review.data.judgment_status)}</small>
-            </a>
-          ))}
+  <div class="shell">
+    <section class="archive-toolbar" id="search" aria-label="归档搜索与筛选">
+      <div class="archive-search-row">
+        <label class="archive-search-box">
+          <span aria-hidden="true">🔍</span>
+          <input
+            id="archive-search"
+            type="search"
+            placeholder="搜索标题、摘要、日期或周次（如 2026-12-02 / 成交 / W48）..."
+            autocomplete="off"
+          />
+          <span class="header-search-kbd">⌘K</span>
+        </label>
+        <div class="view-seg" role="group" aria-label="切换浏览视图">
+          <button type="button" class="view-seg-btn is-active" data-view-mode="list">≡ 列表视图</button>
+          <button type="button" class="view-seg-btn" data-view-mode="poster">⊞ 海报墙</button>
         </div>
       </div>
-    )) : <div class="empty-state"><strong>尚无公开归档</strong><p>草稿不会进入正式归档。</p></div>}
-  </section>
+
+      <div class="archive-filter-row">
+        <div class="filter-group" role="group" aria-label="按类型筛选">
+          <span class="filter-label">类型：</span>
+          <button type="button" class="filter-pill is-active" data-filter-type="all">全部</button>
+          <button type="button" class="filter-pill" data-filter-type="daily">每日复盘</button>
+          <button type="button" class="filter-pill" data-filter-type="weekly">每周复盘</button>
+        </div>
+
+        <span class="filter-divider" aria-hidden="true"></span>
+
+        <div class="filter-group" role="group" aria-label="按核验状态筛选">
+          <span class="filter-label">核验：</span>
+          <button type="button" class="filter-pill is-cyan is-active" data-filter-status="all">全部状态</button>
+          <button type="button" class="filter-pill is-cyan" data-filter-status="pending">待验证</button>
+          <button type="button" class="filter-pill is-cyan" data-filter-status="supported">已支持</button>
+          <button type="button" class="filter-pill is-cyan" data-filter-status="partial">部分支持</button>
+          <button type="button" class="filter-pill is-cyan" data-filter-status="falsified">已否定</button>
+        </div>
+
+        <span class="archive-count-status" id="archive-match-count">显示 {totalCount} / {totalCount} 篇</span>
+        <button type="button" class="filter-pill" id="archive-reset" hidden>清除筛选</button>
+      </div>
+    </section>
+
+    <div class="archive-layout">
+      <div class="archive-main">
+        <div id="archive-list-view">
+          {Object.keys(months).length > 0 ? Object.entries(months).map(([month, entries]) => (
+            <section class="archive-month-group" id={month} data-month-group>
+              <div class="archive-month-head">
+                <div style="display:flex;align-items:baseline;gap:10px;">
+                  <h2>{formatMonthTitle(month)}</h2>
+                  <span data-month-count>{entries.length} 篇</span>
+                </div>
+                <a href={`/archive/${month.replace("-", "/")}/`}>单独查看月归档 →</a>
+              </div>
+
+              <div class="archive-card-list">
+                {entries.map((review) => {
+                  const typeLabel = reviewTypeLabel(review.data.type);
+                  const statusText = judgmentLabel(review.data.judgment_status);
+                  const posterDate = review.data.week_id ?? review.data.date;
+                  return (
+                    <article
+                      class="archive-card"
+                      data-archive-item
+                      data-type={review.data.type}
+                      data-status={review.data.judgment_status}
+                      data-search={searchBlob(review)}
+                    >
+                      <div class="archive-card-top">
+                        <div class="archive-card-meta">
+                          <time datetime={review.data.date}>{review.data.week_id ?? formatDate(review.data.date)}</time>
+                          <span class:list={["badge", review.data.type === "weekly" ? "badge-weekly" : "badge-category"]}>{typeLabel}</span>
+                          <span class:list={["badge", `badge-${review.data.judgment_status}`]}>{statusText}</span>
+                        </div>
+                        {review.data.poster?.src ? (
+                          <button
+                            type="button"
+                            class="poster-trigger-btn"
+                            data-poster-trigger
+                            data-poster-src={review.data.poster.src}
+                            data-poster-alt={review.data.poster.alt}
+                            data-poster-title={review.data.title}
+                            data-poster-date={posterDate}
+                            data-poster-type={typeLabel}
+                            data-poster-status={statusText}
+                            data-poster-status-key={review.data.judgment_status}
+                            data-poster-summary={review.data.summary}
+                            data-poster-href={reviewHref(review)}
+                          >
+                            海报 ↗
+                          </button>
+                        ) : (
+                          <span class="verify-date">阅读正文 →</span>
+                        )}
+                      </div>
+
+                      <h3>
+                        <a class="card-title-link" href={reviewHref(review)}>{review.data.title}</a>
+                      </h3>
+                      <p>{review.data.summary}</p>
+
+                      {review.data.headline_stats && review.data.headline_stats.length > 0 && (
+                        <div class="archive-card-bot">
+                          <div class="archive-stat-chips">
+                            {review.data.headline_stats.map((st) => (
+                              <span class:list={["archive-stat-chip", { up: st.accent }]}>
+                                {st.label} {st.value}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )) : (
+            <div class="empty-state">
+              <strong>尚无公开归档</strong>
+              <p>草稿不会进入正式归档。</p>
+            </div>
+          )}
+        </div>
+
+        <div class="poster-wall-grid" id="archive-poster-view" hidden>
+          {posterReviews.map((review) => {
+            const typeLabel = reviewTypeLabel(review.data.type);
+            const statusText = judgmentLabel(review.data.judgment_status);
+            const posterDate = review.data.week_id ?? review.data.date;
+            return (
+              <article
+                class="poster-wall-card"
+                data-poster-item
+                data-type={review.data.type}
+                data-status={review.data.judgment_status}
+                data-search={searchBlob(review)}
+              >
+                <button
+                  type="button"
+                  class="poster-wall-thumb"
+                  data-poster-trigger
+                  data-poster-src={review.data.poster!.src!}
+                  data-poster-alt={review.data.poster!.alt}
+                  data-poster-title={review.data.title}
+                  data-poster-date={posterDate}
+                  data-poster-type={typeLabel}
+                  data-poster-status={statusText}
+                  data-poster-status-key={review.data.judgment_status}
+                  data-poster-summary={review.data.summary}
+                  data-poster-href={reviewHref(review)}
+                  aria-label={`放大查看 ${posterDate} 复盘海报`}
+                >
+                  <img src={review.data.poster!.src!} alt={review.data.poster!.alt} loading="lazy" />
+                  <span class="cover-zoom-hint">
+                    <span>{posterDate}</span>
+                    <span>放大 ↗</span>
+                  </span>
+                </button>
+                <div class="poster-wall-info">
+                  <div class="poster-wall-meta">
+                    <span>{typeLabel}</span>
+                    <span class:list={["badge", `badge-${review.data.judgment_status}`]}>{statusText}</span>
+                  </div>
+                  <a href={reviewHref(review)}>{review.data.title}</a>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        <div class="empty-state" id="archive-empty" hidden>
+          <strong>没有找到符合条件的复盘</strong>
+          <p>尝试更换关键词，或清除类型与核验状态筛选条件。</p>
+          <button type="button" class="btn-coral-tint" id="archive-empty-reset" style="margin-top:16px;">显示全部复盘</button>
+        </div>
+      </div>
+
+      <aside class="archive-sidebar" aria-label="归档统计与导航">
+        <section class="sidebar-card">
+          <span class="eyebrow">VERIFICATION TRACKER</span>
+          <h2 class="sidebar-card-title">历史判断核验概览</h2>
+          <div class="tracker-rows">
+            {statusStats.map((st) => (
+              <div class="tracker-row">
+                <div class="tracker-row-head">
+                  <b style={`color:${st.color}`}>{st.label}</b>
+                  <span>{st.count} 篇 · {st.pct}%</span>
+                </div>
+                <div class="tracker-bar-track">
+                  <div class="tracker-bar-fill" style={`width:${st.pct}%;background:${st.color};`}></div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p class="verify-note">只记录判断与失效边界，事后按事实核验，不删改历史结论。</p>
+        </section>
+
+        {Object.keys(months).length > 0 && (
+          <section class="sidebar-card">
+            <span class="eyebrow">BY MONTH</span>
+            <h2 class="sidebar-card-title">按月快速跳转</h2>
+            <div class="month-pills-wrap">
+              {Object.entries(months).map(([month, entries]) => (
+                <a class="month-pill" href={`#${month}`}>{month} ({entries.length})</a>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section class="sidebar-card">
+          <span class="eyebrow">RESEARCH TOOLS</span>
+          <h2 class="sidebar-card-title">配套策略监控</h2>
+          <div class="sidebar-tools-list">
+            {researchTools.map((tool) => (
+              <a class="sidebar-tool-item" href={tool.url} target="_blank" rel="noopener noreferrer">
+                <strong>{tool.name} ↗</strong>
+                <span>{tool.subtitle}</span>
+              </a>
+            ))}
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const searchInput = document.getElementById("archive-search") as HTMLInputElement | null;
+      const resetBtn = document.getElementById("archive-reset");
+      const emptyResetBtn = document.getElementById("archive-empty-reset");
+      const countEl = document.getElementById("archive-match-count");
+      const emptyEl = document.getElementById("archive-empty");
+      const listView = document.getElementById("archive-list-view");
+      const posterView = document.getElementById("archive-poster-view");
+
+      const viewBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-view-mode]"));
+      const typeBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-filter-type]"));
+      const statusBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-filter-status]"));
+      const monthGroups = Array.from(document.querySelectorAll<HTMLElement>("[data-month-group]"));
+      const listItems = Array.from(document.querySelectorAll<HTMLElement>("[data-archive-item]"));
+      const posterItems = Array.from(document.querySelectorAll<HTMLElement>("[data-poster-item]"));
+
+      let activeMode: "list" | "poster" = "list";
+      let activeType = "all";
+      let activeStatus = "all";
+      let query = "";
+
+      function applyFilters() {
+        const q = query.trim().toLowerCase();
+        const matches = (el: HTMLElement) => {
+          const okType = activeType === "all" || el.dataset.type === activeType;
+          const okStatus = activeStatus === "all" || el.dataset.status === activeStatus;
+          const okQuery = !q || (el.dataset.search || "").includes(q);
+          return okType && okStatus && okQuery;
+        };
+
+        let visibleListCount = 0;
+        for (const item of listItems) {
+          const show = matches(item);
+          item.hidden = !show;
+          if (show) visibleListCount += 1;
+        }
+
+        for (const group of monthGroups) {
+          const visibleInMonth = group.querySelectorAll("[data-archive-item]:not([hidden])").length;
+          group.hidden = visibleInMonth === 0;
+          const badge = group.querySelector("[data-month-count]");
+          if (badge) badge.textContent = `${visibleInMonth} 篇`;
+        }
+
+        let visiblePosterCount = 0;
+        for (const pItem of posterItems) {
+          const show = matches(pItem);
+          pItem.hidden = !show;
+          if (show) visiblePosterCount += 1;
+        }
+
+        const total = activeMode === "poster" ? posterItems.length : listItems.length;
+        const shown = activeMode === "poster" ? visiblePosterCount : visibleListCount;
+
+        if (countEl) countEl.textContent = `显示 ${shown} / ${total} 篇`;
+        if (resetBtn) resetBtn.hidden = activeType === "all" && activeStatus === "all" && q === "";
+        if (emptyEl) emptyEl.hidden = shown > 0;
+      }
+
+      function setViewMode(mode: "list" | "poster") {
+        activeMode = mode;
+        for (const b of viewBtns) {
+          b.classList.toggle("is-active", b.dataset.viewMode === mode);
+        }
+        if (listView) listView.hidden = mode !== "list";
+        if (posterView) posterView.hidden = mode !== "poster";
+        applyFilters();
+      }
+
+      function resetAll() {
+        activeType = "all";
+        activeStatus = "all";
+        query = "";
+        if (searchInput) searchInput.value = "";
+        for (const b of typeBtns) b.classList.toggle("is-active", b.dataset.filterType === "all");
+        for (const b of statusBtns) b.classList.toggle("is-active", b.dataset.filterStatus === "all");
+        applyFilters();
+      }
+
+      searchInput?.addEventListener("input", () => {
+        query = searchInput.value;
+        applyFilters();
+      });
+
+      for (const b of typeBtns) {
+        b.addEventListener("click", () => {
+          activeType = b.dataset.filterType || "all";
+          for (const x of typeBtns) x.classList.toggle("is-active", x === b);
+          applyFilters();
+        });
+      }
+
+      for (const b of statusBtns) {
+        b.addEventListener("click", () => {
+          activeStatus = b.dataset.filterStatus || "all";
+          for (const x of statusBtns) x.classList.toggle("is-active", x === b);
+          applyFilters();
+        });
+      }
+
+      for (const b of viewBtns) {
+        b.addEventListener("click", () => {
+          const mode = b.dataset.viewMode === "poster" ? "poster" : "list";
+          setViewMode(mode);
+        });
+      }
+
+      resetBtn?.addEventListener("click", resetAll);
+      emptyResetBtn?.addEventListener("click", resetAll);
+
+      if (window.location.hash === "#search") {
+        setTimeout(() => searchInput?.focus(), 60);
+      }
+    })();
+  </script>
 </BaseLayout>

@@ -25,9 +25,9 @@ interface Props {
 }
 
 const { review, previous, next } = Astro.props;
-const { Content } = await render(review);
+const { Content, headings } = await render(review);
 ---
 
-<ReviewArticle review={review} previous={previous} next={next}>
+<ReviewArticle review={review} previous={previous} next={next} headings={headings}>
   <Content />
 </ReviewArticle>
